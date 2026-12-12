@@ -5,6 +5,7 @@
   ccache ? pkgs.ccache,
   loadJSBuiltinsDynamically ? true, # Load `lib/**.js` from disk instead of embedding
   ninja ? pkgs.ninja,
+  coverage ? false,
   extraConfigFlags ? [
     "--debug-node"
   ],
@@ -115,7 +116,7 @@ pkgs.mkShell {
     ++ buildInputs
     ++ pkgs.lib.optional (useSeparateDerivationForV8 != false) v8Derivation;
 
-  packages = devTools ++ benchmarkTools ++ pkgs.lib.optional (ccache != null) ccache;
+  packages = devTools ++ benchmarkTools ++ pkgs.lib.optional (ccache != null) ccache ++ pkgs.lib.optional coverage pkgs.gcovr;
 
   shellHook = pkgs.lib.optionalString (ccache != null) ''
     export CC="${pkgs.lib.getExe ccache} $CC"
@@ -133,6 +134,7 @@ pkgs.mkShell {
       configureFlags
       ++ extraConfigFlags
       ++ pkgs.lib.optional (ninja != null) "--ninja"
+      ++ pkgs.lib.optional coverage "--coverage"
       ++ pkgs.lib.optional (!withAmaro) "--without-amaro"
       ++ pkgs.lib.optional (!withLief) "--without-lief"
       ++ pkgs.lib.optional withQuic "--experimental-quic"
@@ -159,6 +161,14 @@ pkgs.mkShell {
       }
     }/etc/ssl/certs/ca-bundle.crt";
   }
+  // (pkgs.lib.optionalAttrs coverage {
+    CI_SKIP_TESTS= pkgs.lib.concatStringsSep "," [
+      "test-vm-source-text-module-leak"
+      "test-util-getcallsites-sourcemap"
+      "test-inspector-wait-for-connection"
+      "test-code-cache"
+    ];
+  })
   // (
     let
       ruff = pkgs.lib.lists.findFirst (p: p.meta.mainProgram == "ruff") null devTools;
