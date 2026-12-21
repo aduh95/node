@@ -8,7 +8,14 @@
 // For now most of Node.js uses legacy trace events.
 #define PERFETTO_ENABLE_LEGACY_TRACE_EVENTS 1
 
+#ifdef SEVERITY_ERROR
+#pragma push_macro("SEVERITY_ERROR")
+#undef SEVERITY_ERROR
 #include "perfetto.h"
+#pragma pop_macro("SEVERITY_ERROR")
+#else
+#include "perfetto.h"
+#endif
 
 #define TRACING_CATEGORY_NODE "node"
 #define TRACING_CATEGORY_NODE1(one) TRACING_CATEGORY_NODE "." #one
