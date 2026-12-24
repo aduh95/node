@@ -14,5 +14,9 @@
   "linux-x86_64": {
     "crossSystem": "musl64",
     "storePath": "/nix/store/0h5w0bhgkr1xlgzy6sflq2hh61c2skvl-perfetto-static-x86_64-unknown-linux-musl-60.0-tools/bin/trace_processor_shell"
+  },
+  "linux-riscv64": {
+    "crossSystem": "riscv64-musl",
+    "storePath": "/nix/store/5vqixm3234j2mxfvgw1qnkf5k4dwz7kh-perfetto-static-riscv64-unknown-linux-musl-60.0-tools/bin/trace_processor_shell"
   }
 }
