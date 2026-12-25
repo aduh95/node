@@ -58,47 +58,30 @@ sed "$SED_CMD" "$BUFFER" > "$BACKPORT"
 ORIGINAL_COMMITS=$(
   LAST_FETCHED=
   COMMIT_COUNT=$(git mailsplit -o"$WORKDIR" "$BUFFER")
-  i=${COMMIT_COUNT:?No commits found in PR $BACKPORT_PR}
-  while [ "$i" -gt 0 ]; do
+  i=0
+  while [ "$i" -lt "$COMMIT_COUNT" ]; do
+    i=$((i + 1))
     MAIL=$WORKDIR/$(printf '%04d' "$i")
-    i=$((i - 1))
 
     read -r _ COMMIT_SHA _ < "$MAIL"
-    PR_URL=$(git interpret-trailers --parse "$MAIL" | sed -n '/^PR-URL: /h;$ {x;s/^PR-URL: //p;}')
-    [ -n "$PR_URL" ] || {
-      echo "Missing PR-URL in commit message for $COMMIT_SHA" >&2
+    V8_COMMIT_URL=$(git interpret-trailers --parse "$MAIL" | sed -n '/^Refs: https:/h;$ {x;s/^Refs: //p;}')
+    [ -n "$V8_COMMIT_URL" ] || {
+      echo "Missing Refs in commit message for $COMMIT_SHA" >&2
       continue
     }
 
-    if [ -x "$GH_BIN" ]; then
-      ORIGINAL_BASE=$("$GH_BIN" pr view "$PR_URL" --json baseRefName -q '.baseRefName')
-    else
-      PR_API_URL=$(printf '%s\n' "$PR_URL" | sed 's|^https://github\.com/\([^/]*/[^/]*\)/pull/\([0-9][0-9]*\).*|https://api.github.com/repos/\1/pulls/\2|')
-      curl -fsSLo "$WORKDIR/pr.json" -H 'Accept: application/vnd.github+json' "$PR_API_URL"
-      ORIGINAL_BASE=$(jq -r '.base.ref' "$WORKDIR/pr.json")
-    fi
-    [ "$ORIGINAL_BASE" = "$LAST_FETCHED" ] || {
-      git fetch "$REMOTE" "$ORIGINAL_BASE"
-      LAST_FETCHED="$ORIGINAL_BASE"
-    }
-    COMMIT_TITLE=$(git mailinfo -b --no-scissors /dev/null /dev/null < "$MAIL" | sed -n 's/^Subject: //p')
-    GIT_LOG_OUT=$(
-      git log FETCH_HEAD --fixed-strings --grep="$COMMIT_TITLE" --format="%H%x09%s%x09%(trailers:key=PR-URL,only,valueonly)"
-    )
-    [ -n "$GIT_LOG_OUT" ] || {
-        echo "Error: Could not locate landed commit with title '$COMMIT_TITLE' in $REMOTE/$ORIGINAL_BASE" >&2
-        continue
-    }
-    T=$COMMIT_TITLE P=$PR_URL awk -F'\t' '$2 == ENVIRON["T"] && $3 == ENVIRON["P"] { print $1; exit }' <<EOF
-$GIT_LOG_OUT
-EOF
+    curl -fsSLo "$BUFFER" "$V8_COMMIT_URL.patch?full_index=1"
+    /Users/duhamean/Documents/nodejs/node/tools/actions/rewrite-backport-commit.py \
+      --short-hash 12 --prefix="[PATCH $i] deps: V8: " --suffix="$(printf '\nRefs: %s\n\n' "$V8_COMMIT_URL")" \
+      "$BUFFER" \
+    | sed "$SED_CMD" >> "$ORIGINAL"
   done
 )
 
-xargs git format-patch --no-signature --stdout --root --no-walk=unsorted > "$BUFFER" <<EOF
-${ORIGINAL_COMMITS:?Could not find any commit being backported}
-EOF
-sed "$SED_CMD" "$BUFFER" > "$ORIGINAL"
+# xargs git format-patch --no-signature --stdout --root --no-walk=unsorted > "$BUFFER" <<EOF
+# ${ORIGINAL_COMMITS:?Could not find any commit being backported}
+# EOF
+# sed "$SED_CMD" "$BUFFER" > "$ORIGINAL"
 ${DIFF_CMD:-diff} "$ORIGINAL" "$BACKPORT" || echo "diff command exited with $?" >&2
 
 set +x
