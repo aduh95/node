@@ -56,30 +56,24 @@ curl -fsSLo "$TARBALL" "https://github.com/nodejs/undici/archive/refs/tags/v$NEW
 log_and_verify_sha256sum "undici" "$TARBALL"
 
 echo "Unzipping..."
-tar -xzf "$TARBALL" -C "$DEPS_DIR/undici"
-mv "$DEPS_DIR/undici"/undici-* "$DEPS_DIR/undici/src"
+tar -xzf "$TARBALL" -C "$WORKSPACE" --wildcards --no-wildcards-match-slash \
+  --exclude='*/lib/llhttp/llhttp*' \
+  '*/deps' '*/lib/' '*/docs/docs' '*/build/' '*/scripts/' \
+  '*/LICENSE' '*/package.json' '*/package-lock.json' '*/*.js'
+STAGING_DIR="$(find "$WORKSPACE" -mindepth 1 -maxdepth 1 -type d -print -quit)"
 
 (
   cd "$DEPS_DIR/undici/src"
 
-  # remove components we don't need to keep in nodejs/deps
-  rm -rf .husky || true
-  rm -rf .github || true
-  rm -rf test
-  rm -rf benchmarks
-  rm -rf docs-tmp
-  mv docs docs-tmp
-  mkdir docs
-  mv docs-tmp/docs docs/docs
-  rm -rf docs-tmp
-
-  # Rebuild components from source
-  rm lib/llhttp/llhttp*.*
   "$NODE" "$NPM" ci --ignore-scripts
   "$NODE" "$NPM" run build:wasm > lib/llhttp/wasm_build_env.txt
   "$NODE" "$NPM" run build:node
   "$NODE" "$NPM" prune --production
 )
+
+replace_dir "$DEPS_DIR/undici/undici.js" "$STAGING_DIR/undici-fetch.js"
+replace_dir "$DEPS_DIR/undici/LICENSE" "$STAGING_DIR/LICENSE"
+replace_dir "$DEPS_DIR/undici/src" "$STAGING_DIR"
 
 # update version information in src/undici_version.h
 cat > "$ROOT/src/undici_version.h" <<EOF
